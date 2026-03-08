@@ -1,0 +1,98 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// Enums are supported as strings in SQLite through Prisma
+enum Role {
+  REPORTER
+  PRACTITIONER
+  ADMIN
+}
+
+enum IncidentStatus {
+  PENDING
+  ACCEPTED
+  IN_PROGRESS
+  RESOLVED
+  CANCELLED
+}
+
+enum AvailabilityStatus {
+  ONLINE
+  OFFLINE
+  ON_CALL
+}
+
+model User {
+  id                String               @id @default(uuid())
+  email             String               @unique
+  phoneNumber       String               @unique
+  fullName          String
+  role              String               @default("REPORTER")
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  // Practitioner specific fields
+  practitionerProfile PractitionerProfile?
+  
+  // Incidents reported by this user
+  incidents         Incident[]           @relation("ReporterIncidents")
+}
+
+model PractitionerProfile {
+  id                String             @id @default(uuid())
+  userId            String             @unique
+  user              User               @relation(fields: [userId], references: [id])
+  
+  scfhsLicenseNumber String            @unique
+  isVerified        Boolean            @default(false)
+  specialty         String
+  experienceYears   Int
+  availability      String             @default("OFFLINE")
+  
+  // Real-time location
+  currentLat        Float?
+  currentLng        Float?
+  
+  dispatches        Dispatch[]
+}
+
+model Incident {
+  id                String         @id @default(uuid())
+  reporterId        String
+  reporter          User           @relation("ReporterIncidents", fields: [reporterId], references: [id])
+  
+  emergencyType     String         // e.g., "cardiac_arrest", "trauma"
+  latitude          Float
+  longitude         Float
+  description       String?
+  status            String         @default("PENDING")
+  
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  
+  dispatches        Dispatch[]
+}
+
+model Dispatch {
+  id                String             @id @default(uuid())
+  incidentId        String
+  incident          Incident           @relation(fields: [incidentId], references: [id])
+  
+  practitionerId    String
+  practitioner      PractitionerProfile @relation(fields: [practitionerId], references: [id])
+  
+  // Granular timestamps for "Time Saved" AI analytics
+  notificationSentAt DateTime          @default(now())
+  acceptedAt        DateTime?
+  arrivedAt         DateTime?
+  completedAt       DateTime?
+  
+  @@unique([incidentId, practitionerId])
+}
